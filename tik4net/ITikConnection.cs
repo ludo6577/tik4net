@@ -38,6 +38,14 @@ namespace tik4net
         bool IsOpened { get; }
 
         /// <summary>
+        /// Optional caller-supplied certificate validation for API-SSL connections, allowing
+        /// callers to pin a certificate instead of trusting whatever the router presents.
+        /// When <c>null</c>, every certificate is accepted (historical behaviour).
+        /// </summary>
+        /// <remarks>Must be set before the <see cref="Open(string, string, string)"/> call.</remarks>
+        System.Net.Security.RemoteCertificateValidationCallback ServerCertificateValidationCallback { get; set; }
+
+        /// <summary>
         /// Gets or sets communication encoding (how string values are converted to bytes sent to mikrotik router). Default is ASCII.
         /// </summary>
         Encoding Encoding { get; set; }
@@ -133,6 +141,20 @@ namespace tik4net
         /// <exception cref="TikCommandFatalException">!fatal returned from API call.</exception>
         /// <exception cref="TikCommandUnexpectedResponseException">Unexpected response from mikrotik (multiple returned rows, missing !done row etc.)</exception>
         System.Threading.Tasks.Task OpenAsync(string host, int port, string user, string password);
+
+        /// <summary>
+        /// Opens connection to the specified mikrotik host on specified port with an explicit TLS version
+        /// and performs the logon operation. Awaitable version.
+        /// </summary>
+        /// <param name="host">The host (name or ip).</param>
+        /// <param name="port">TCPIP port.</param>
+        /// <param name="user">The user.</param>
+        /// <param name="password">The password.</param>
+        /// <param name="sslProtocol">TLS version to negotiate. Routers configured with tls-version=only-1.2 need <see cref="SslProtocols.Tls12"/>.</param>
+        /// <seealso cref="Close"/>
+        /// <seealso cref="TikConnectionSSLErrorException">TLS handshake failed (version mismatch, rejected certificate).</seealso>
+        /// <seealso cref="TikConnectionLoginException">Invalid credentials.</seealso>
+        System.Threading.Tasks.Task OpenAsync(string host, int port, string user, string password, SslProtocols sslProtocol);
 
         /// <summary>
         /// Performs the logoff operation and closes connection. Called also via Dispose of connector.

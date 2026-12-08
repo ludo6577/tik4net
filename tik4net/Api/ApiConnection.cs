@@ -54,6 +54,13 @@ namespace tik4net.Api
 
         public bool DebugEnabled { get; set; }
 
+        /// <summary>
+        /// Optional caller-supplied certificate validation for API-SSL connections.
+        /// Must be set before <see cref="Open(string, int, string, string, SslProtocols)"/>.
+        /// When <c>null</c>, every certificate is accepted (historical behaviour).
+        /// </summary>
+        public RemoteCertificateValidationCallback ServerCertificateValidationCallback { get; set; }
+
         public bool IsOpened
         {
             get { return _isOpened; }
@@ -163,8 +170,7 @@ namespace tik4net.Api
             }
             else
             {
-                var sslStream = new SslStream(tcpStream, false,
-                    new RemoteCertificateValidationCallback(ValidateServerCertificate), null);
+                var sslStream = new SslStream(tcpStream, false, CertificateValidation, null);
 
                 try
                 {
@@ -186,7 +192,13 @@ namespace tik4net.Api
             await OpenAsync(host, _isSsl ? APISSL_DEFAULT_PORT : API_DEFAULT_PORT, user, password);
         }
 
-        public async System.Threading.Tasks.Task OpenAsync(string host, int port, string user, string password)
+        public System.Threading.Tasks.Task OpenAsync(string host, int port, string user, string password)
+        {
+            // Historical default: let the platform pick the protocol.
+            return OpenAsync(host, port, user, password, SslProtocols.None);
+        }
+
+        public async System.Threading.Tasks.Task OpenAsync(string host, int port, string user, string password, SslProtocols sslProtocol)
         {
             //open connection
             _tcpConnection = new TcpClient();
@@ -208,9 +220,15 @@ namespace tik4net.Api
             }
             else
             {
-                var sslStream = new SslStream(tcpStream, false,
-                    new RemoteCertificateValidationCallback(ValidateServerCertificate), null);
-                await sslStream.AuthenticateAsClientAsync(host);
+                var sslStream = new SslStream(tcpStream, false, CertificateValidation, null);
+                try
+                {
+                    await sslStream.AuthenticateAsClientAsync(host, null, sslProtocol, false);
+                }
+                catch (AuthenticationException ex)
+                {
+                    throw new TikConnectionSSLErrorException(ex);
+                }
                 _tcpConnectionStream = sslStream;
             }
 
@@ -248,8 +266,16 @@ namespace tik4net.Api
             }
         }
 
-        private static bool ValidateServerCertificate(object sender, X509Certificate certificate, X509Chain chain, SslPolicyErrors sslPolicyErrors)
-        {            
+        /// <summary>
+        /// Defers to <see cref="ServerCertificateValidationCallback"/> when the caller supplied one,
+        /// otherwise keeps the historical accept-all behaviour.
+        /// </summary>
+        private bool CertificateValidation(object sender, X509Certificate certificate, X509Chain chain, SslPolicyErrors sslPolicyErrors)
+        {
+            var callback = ServerCertificateValidationCallback;
+            if (callback != null)
+                return callback(sender, certificate, chain, sslPolicyErrors);
+
             return true; // Accept all certificates
         }
 
